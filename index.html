@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>In-Game Time Converter</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101827;
+      color: #eef4ff;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 2rem 1rem;
+      background: radial-gradient(ellipse at top, #203b5a 0, #101827 62%);
+    }
+
+    main {
+      width: min(100%, 680px);
+      padding: clamp(1.5rem, 5vw, 3rem);
+      border: 1px solid #34465d;
+      border-radius: 1.25rem;
+      background: #172335;
+      box-shadow: 0 1.5rem 5rem #0005;
+    }
+
+    .eyebrow {
+      margin: 0 0 .5rem;
+      color: #72d6bd;
+      font-size: .8rem;
+      font-weight: 750;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 { margin: 0; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; }
+    .intro { margin: 1rem 0 2rem; color: #b9c7d9; line-height: 1.6; }
+
+    .inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    label { display: grid; gap: .55rem; color: #dce7f5; font-size: .95rem; font-weight: 650; }
+
+    input {
+      width: 100%;
+      padding: .85rem 1rem;
+      border: 1px solid #52657e;
+      border-radius: .65rem;
+      background: #0e1826;
+      color: #fff;
+      font: inherit;
+      font-size: 1.1rem;
+    }
+
+    input:focus-visible, button:focus-visible { outline: 3px solid #72d6bd; outline-offset: 3px; }
+    .hint { margin: .45rem 0 0; color: #9eafc4; font-size: .8rem; font-weight: 400; }
+
+    .result {
+      margin-top: 1.75rem;
+      padding: 1.25rem;
+      border-radius: .85rem;
+      background: #0e1826;
+    }
+
+    .result h2 { margin: 0 0 .35rem; font-size: 1rem; color: #b9c7d9; font-weight: 600; }
+    .duration { margin: 0 0 1.1rem; color: #72d6bd; font-size: clamp(2rem, 8vw, 3.25rem); font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: .03em; }
+    dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 0; }
+    dl div { padding-top: .75rem; border-top: 1px solid #34465d; }
+    dt { color: #9eafc4; font-size: .82rem; }
+    dd { margin: .25rem 0 0; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .formula { margin: 1.25rem 0 0; color: #9eafc4; font-size: .85rem; line-height: 1.5; }
+    .error { min-height: 1.4em; margin: .75rem 0 0; color: #ff9a9a; font-size: .9rem; }
+
+    @media (max-width: 520px) {
+      .inputs { grid-template-columns: 1fr; }
+      dl { grid-template-columns: 1fr; }
+      dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Time conversion</p>
+    <h1>In-Game Time Converter</h1>
+    <p class="intro">Find the real-world duration that matches an amount of in-game time. Enter the game-day length and how many real seconds pass for each in-game minute.</p>
+
+    <form id="converter" class="inputs" autocomplete="off">
+      <label for="game-hours">
+        In-game hours
+        <input id="game-hours" name="game-hours" type="number" min="0" step="any" value="24" inputmode="decimal" required>
+        <span class="hint">How much in-game time do you want to convert?</span>
+      </label>
+      <label for="seconds-per-minute">
+        Real seconds per in-game minute
+        <input id="seconds-per-minute" name="seconds-per-minute" type="number" min="0" step="any" value="3" inputmode="decimal" required>
+        <span class="hint">The example uses 3 real seconds per game minute.</span>
+      </label>
+    </form>
+
+    <section class="result" aria-live="polite" aria-atomic="true" aria-labelledby="result-heading">
+      <h2 id="result-heading">Real-world duration</h2>
+      <p class="duration" id="duration">01:12:00</p>
+      <dl>
+        <div><dt>In-game minutes</dt><dd id="game-minutes">1,440</dd></div>
+        <div><dt>Real seconds</dt><dd id="real-seconds">4,320</dd></div>
+        <div><dt>Real minutes</dt><dd id="real-minutes">72</dd></div>
+        <div><dt>Real hours</dt><dd id="real-hours">1.2</dd></div>
+      </dl>
+    </section>
+    <p class="error" id="error" role="alert"></p>
+    <p class="formula">Calculation: in-game hours × 60 = in-game minutes; in-game minutes × real seconds per in-game minute = real-world seconds. The duration is shown as HH:MM:SS (and grows beyond 24 hours when needed).</p>
+  </main>
+
+  <script>
+    const hoursInput = document.querySelector("#game-hours");
+    const rateInput = document.querySelector("#seconds-per-minute");
+    const error = document.querySelector("#error");
+    const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
+
+    function formatDuration(totalMilliseconds) {
+      const wholeSeconds = Math.floor(totalMilliseconds / 1000);
+      const milliseconds = totalMilliseconds % 1000;
+      const hours = Math.floor(wholeSeconds / 3600);
+      const minutes = Math.floor((wholeSeconds % 3600) / 60);
+      const seconds = wholeSeconds % 60;
+      const pad = (value) => String(value).padStart(2, "0");
+      const fraction = milliseconds ? `.${String(milliseconds).padStart(3, "0").replace(/0+$/, "")}` : "";
+      return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}${fraction}`;
+    }
+
+    function update() {
+      const gameHours = Number(hoursInput.value);
+      const secondsPerGameMinute = Number(rateInput.value);
+
+      if (!hoursInput.value || !rateInput.value || !Number.isFinite(gameHours) || !Number.isFinite(secondsPerGameMinute) || gameHours < 0 || secondsPerGameMinute < 0) {
+        error.textContent = "Enter valid, non-negative numbers in both fields.";
+        return;
+      }
+
+      const gameMinutes = gameHours * 60;
+      const exactRealSeconds = gameMinutes * secondsPerGameMinute;
+      const totalMilliseconds = Math.round(exactRealSeconds * 1000);
+      if (!Number.isSafeInteger(totalMilliseconds)) {
+        error.textContent = "That value is too large to calculate reliably. Enter a smaller amount.";
+        return;
+      }
+
+      error.textContent = "";
+      document.querySelector("#game-minutes").textContent = numberFormat.format(gameMinutes);
+      document.querySelector("#real-seconds").textContent = numberFormat.format(exactRealSeconds);
+      document.querySelector("#real-minutes").textContent = numberFormat.format(exactRealSeconds / 60);
+      document.querySelector("#real-hours").textContent = numberFormat.format(exactRealSeconds / 3600);
+      document.querySelector("#duration").textContent = formatDuration(totalMilliseconds);
+    }
+
+    document.querySelector("#converter").addEventListener("input", update);
+    update();
+  </script>
+</body>
+</html>
